@@ -1,7 +1,6 @@
 import os
 from dotenv import load_dotenv
 
-from auth.service import SECRET_KEY
 
 load_dotenv()
 
