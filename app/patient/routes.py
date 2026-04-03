@@ -1,60 +1,83 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
-from db.deps import get_db
-from patient import schemas, service
-from core.deps import require_patient
-from visits.models import Visit
-from patient.schemas import PatientMe 
+# patient/routes.py
 
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from pydantic import BaseModel, EmailStr
+
+from db.deps import get_db
+from core.deps import require_patient
+from patient.schemas import PatientMe
+from patient.models import Patient
+from auth.models import User
+from visits.models import Prescription, Visit
 
 router = APIRouter(prefix="/patients", tags=["Patients"])
 
 
-@router.post("/add")
-def add_patient(
-    patient: schemas.PatientCreate,
-    db: Session = Depends(get_db),
-    doctor = Depends(require_patient)
-):
-    return service.create_patient(db, patient, doctor.id)
+# ── My profile ────────────────────────────────────────────────────
 
-
-@router.get("/get_all")
-def get_all_patients(
-    db: Session = Depends(get_db),
-    doctor = Depends(require_patient)
-):
-    return service.get_patients(db, doctor.id)
-
-
-
-# 👤 Get logged-in patient info
-@router.get("/me",response_model=PatientMe)
-def get_me(patient = Depends(require_patient)):
+@router.get("/me", response_model=PatientMe)
+def get_me(patient=Depends(require_patient)):
+    """Patient sees their own profile."""
     return patient
 
 
-# 📜 Get patient visit history
-@router.get("/visits")
-def get_my_visits(
+# ── My prescriptions ──────────────────────────────────────────────
+
+@router.get("/my-prescriptions")
+def get_my_prescriptions(
     db: Session = Depends(get_db),
-    patient = Depends(require_patient)
+    current_user=Depends(require_patient)
 ):
-    visits = db.query(Visit).filter(Visit.patient_id == patient.id).all()
-    return visits
+    """
+    Patient sees all their own prescriptions.
+    Uses user_id to find the patient record, then joins visits.
+    """
+    # find patient record using logged-in user's id
+    patient = db.query(Patient).filter(
+        Patient.user_id == current_user.id
+    ).first()
+
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient profile not found")
+
+    prescriptions = (
+        db.query(Prescription)
+        .join(Visit, Prescription.visit_id == Visit.id)
+        .filter(Visit.patient_id == patient.id)
+        .order_by(Visit.date.desc())
+        .all()
+    )
+    return prescriptions
 
 
-# 💊 Get prescriptions (IMPORTANT FEATURE)
-# @router.get("/prescriptions")
-# def get_my_prescriptions(
-#     db: Session = Depends(get_db),
-#     patient = Depends(require_patient)
-# ):
-#     prescriptions = (
-#         db.query(Prescription)
-#         .join(Visit, Prescription.visit_id == Visit.id)
-#         .filter(Visit.patient_id == patient.id)
-#         .all()
-#     )
+# ── My doctor ─────────────────────────────────────────────────────
 
-#     return prescriptions
+class DoctorInfo(BaseModel):
+    id    : int
+    name  : str
+    email : EmailStr
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/my-doctor", response_model=DoctorInfo)
+def get_my_doctor(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_patient)
+):
+    """Patient sees their doctor's name and email."""
+    patient = db.query(Patient).filter(
+        Patient.user_id == current_user.id
+    ).first()
+
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient profile not found")
+
+    doctor = db.query(User).filter(User.id == patient.doctor_id).first()
+
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
+
+    return doctor
