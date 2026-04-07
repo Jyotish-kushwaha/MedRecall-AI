@@ -10,18 +10,20 @@ from db.sessions import engine
 from auth.routes import router
 from doctor.routes import router as doctor_router
 from patient.routes import router as patient_router
+from rag.routes import router as rag_router          # ✅ RAG added
 
-# Import all models so SQLAlchemy creates their tables
-import auth.models     # noqa → users table
-import patient.models  # noqa → patients table
-import visits.models   # noqa → visits + prescriptions tables
+# ── Import all models so create_all() builds every table ──────────
+import auth.models      # noqa → users
+import patient.models   # noqa → patients
+import visits.models    # noqa → visits, prescriptions
+import rag.models       # noqa → visit_embeddings  ✅ RAG added
 
 app = FastAPI(title="MediRecall AI")
 
 
 @app.get("/")
 def root():
-    return {"message": "AI Medical Assistant Running"}
+    return {"message": "MediRecall AI Running"}
 
 
 @app.get("/test-db")
@@ -34,3 +36,4 @@ Base.metadata.create_all(bind=engine)
 app.include_router(router)
 app.include_router(doctor_router)
 app.include_router(patient_router)
+app.include_router(rag_router)                       # ✅ RAG added
