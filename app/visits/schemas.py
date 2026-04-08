@@ -33,7 +33,7 @@ class VisitCreate(BaseModel):
 
 
 class VisitOut(BaseModel):
-    id            : int
+
     patient_id    : int
     doctor_id     : int
     date          : date

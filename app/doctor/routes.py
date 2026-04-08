@@ -1,6 +1,6 @@
 # doctor/routes.py
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from db.deps import get_db
@@ -12,6 +12,8 @@ from patient.models import Patient
 
 from visits import schemas as visit_schemas
 from visits import service as visit_service
+
+from rag.ingest import ingest_patient
 
 router = APIRouter(prefix="/doctor", tags=["Doctor"])
 
@@ -42,10 +44,13 @@ def get_patients(
 @router.post("/visits/add", response_model=visit_schemas.VisitOut)
 def add_visit(
     visit: visit_schemas.VisitCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     doctor=Depends(require_doctor)
 ):
-    return visit_service.create_visit(db, visit, doctor.id)
+    new_visit = visit_service.create_visit(db, visit, doctor.id)
+    background_tasks.add_task(ingest_patient, db, new_visit.patient_id)
+    return new_visit
 
 
 # ── Chatbot: last visit by patient_id only ────────────────────────
